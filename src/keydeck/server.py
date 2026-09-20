@@ -33,6 +33,8 @@ from .schemas import (
 )
 from .streaming import (
     AnthropicStreamTranslator,
+    OpenAIStreamTranslator,
+    parse_anthropic_frame,
     parse_openai_sse_line,
     sse_format,
 )
@@ -210,7 +212,7 @@ class RelayHandler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
                 self.end_headers()
-                self._pump_lines(resp)
+                self._anthropic_stream_to_openai(resp, f"{provider}::{model}" if provider else model)
             else:
                 raw = _upstream_request(url, headers, ab).read()
                 anth = json.loads(raw.decode("utf-8"))
@@ -308,6 +310,31 @@ class RelayHandler(BaseHTTPRequestHandler):
                     self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def _anthropic_stream_to_openai(self, resp, model_label: str) -> None:
+        """Translate an Anthropic SSE stream into OpenAI chat.completion.chunk SSE."""
+        t = OpenAIStreamTranslator(model_label)
+        frame: list = []
+        try:
+            for raw in resp:
+                line = raw.decode("utf-8", "replace")
+                if line.strip():
+                    frame.append(line)
+                    continue
+                if frame:
+                    parsed = parse_anthropic_frame("".join(frame))
+                    frame = []
+                    if parsed is None:
+                        continue
+                    event, data = parsed
+                    for kind, chunk in t.push(event, data):
+                        if kind == "chunk":
+                            self.wfile.write(f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n".encode())
+                        else:
+                            self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
 
 def make_server(config: Config, verbose: bool = False) -> ThreadingHTTPServer:

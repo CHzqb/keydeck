@@ -108,8 +108,52 @@ def test_stream():
     check("tool block started", any(e[0] == "content_block_start" and e[1]["content_block"]["type"] == "tool_use" for e in all_events))
     check("tool input json deltas", any(e[0] == "content_block_delta" and e[1]["delta"].get("type") == "input_json_delta" for e in all_events))
     check("message_stop last", kinds[-1] == "message_stop")
-    stop = dict(all_events)["message_delta"] if False else [d for k, d in all_events if k == "message_delta"][0]
+    stop = [d for k, d in all_events if k == "message_delta"][0]
     check("stop_reason tool_use at end", stop["delta"]["stop_reason"] == "tool_use")
+
+
+def test_stream_text_to_tool_block_stop():
+    """Regression (v0.1.1): text block must be closed before tool block opens.
+    Anthropic protocol requires content_block_stop before the next block starts."""
+    t = AnthropicStreamTranslator("m")
+    t.start_events()
+    events = []
+    events.extend(t.push({"choices": [{"delta": {"content": "thinking..."}}]}))
+    events.extend(t.push({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "f", "arguments": "{}"}}]}}]}))
+    events.extend(t.finalize())
+    kinds = [e[0] for e in events]
+    idx_text_stop = kinds.index("content_block_stop")
+    idx_tool_start = next(i for i, e in enumerate(events)
+                          if e[0] == "content_block_start" and e[1]["content_block"]["type"] == "tool_use")
+    check("text block closed before tool block", idx_text_stop < idx_tool_start,
+          f"text stop at {idx_text_stop}, tool start at {idx_tool_start}")
+    # exactly one content_block_stop per opened block
+    check("one stop per block", kinds.count("content_block_stop") == 2)  # text + tool
+
+
+def test_openai_stream_reverse_translation():
+    """Regression (v0.1.1): Anthropic upstream -> OpenAI client streaming works."""
+    from keydeck.streaming import OpenAIStreamTranslator, parse_anthropic_frame  # type: ignore
+    t = OpenAIStreamTranslator("anthropic::claude")
+    frames = [
+        'event: message_start\ndata: {"type":"message_start","message":{}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}\n\n',
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n',
+        'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+    ]
+    chunks = []
+    for f in frames:
+        ev, data = parse_anthropic_frame(f)
+        chunks.extend(t.push(ev, data))
+    kinds = [k for k, _ in chunks]
+    check("reverse: role delta first", kinds[0] == "chunk")
+    role = chunks[0][1]["choices"][0]["delta"]["role"] == "assistant"
+    check("reverse: role assistant", role)
+    text = [c for k, c in chunks if k == "chunk" and c["choices"][0]["delta"].get("content")]
+    check("reverse: text delta present", text and text[0]["choices"][0]["delta"]["content"] == "Hi")
+    check("reverse: finish stop", kinds[-1] == "done")
+    last = [c for k, c in chunks if k == "chunk"][-1]
+    check("reverse: finish_reason stop", last["choices"][0]["finish_reason"] == "stop")
 
 
 def test_sse_parse():
@@ -133,7 +177,9 @@ def test_config():
 
 
 if __name__ == "__main__":
-    for fn in [test_basic_text, test_tools, test_response_back, test_stream, test_sse_parse, test_config]:
+    for fn in [test_basic_text, test_tools, test_response_back, test_stream,
+               test_stream_text_to_tool_block_stop, test_openai_stream_reverse_translation,
+               test_sse_parse, test_config]:
         print(fn.__name__)
         fn()
     print("\n" + ("ALL PASS" if not failures else f"FAILED: {failures}"))

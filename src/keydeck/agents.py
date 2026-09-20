@@ -73,8 +73,10 @@ def build_env(spec: AgentSpec, base_url: str, model: str) -> Dict[str, str]:
     if spec.env_anthropic:
         env["ANTHROPIC_BASE_URL"] = base_url
         env["ANTHROPIC_API_KEY"] = os.environ.get("KEYDECK_DUMMY_KEY", dummy_key)
-        # keep any user-set auth out of the way is intentionally NOT done:
-        # with ANTHROPIC_BASE_URL pointed locally the key is never sent to Anthropic.
+        env["ANTHROPIC_AUTH_TOKEN"] = os.environ.get("KEYDECK_DUMMY_KEY", dummy_key)
+        # Newer Claude Code builds prefer ANTHROPIC_AUTH_TOKEN; setting both
+        # covers all versions. With ANTHROPIC_BASE_URL pointed locally, the
+        # key is never sent to Anthropic anyway.
     if spec.env_openai:
         env["OPENAI_BASE_URL"] = base_url
         env["OPENAI_API_KEY"] = os.environ.get("OPENAI_API_KEY", dummy_key)

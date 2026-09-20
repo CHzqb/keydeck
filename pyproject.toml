@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keydeck"
-version = "0.1.0"
+version = "0.1.1"
 description = "Zero-login gateway that runs Claude Code, OpenCode and other coding agents on any local or self-hosted model (Ollama, LM Studio, vLLM, OpenAI-compatible)."
 readme = "README.md"
 requires-python = ">=3.10"

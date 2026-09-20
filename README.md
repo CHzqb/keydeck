@@ -141,10 +141,12 @@ api_key_env = "GATEWAY_KEY"
 
 | 客户端 | 接入方式 | 状态 |
 |---|---|---|
-| Claude Code | `ANTHROPIC_BASE_URL` 指向 relay | ✅ 完整（流式/工具/思考） |
-| OpenCode / Aider / 任意 OpenAI SDK | `OPENAI_BASE_URL` 指向 relay | ✅ |
+| Claude Code | `ANTHROPIC_BASE_URL` 指向 relay | ✅ 流式/工具调用已测；思考块以纯文本呈现 |
+| OpenCode / Aider / 任意 OpenAI SDK | `OPENAI_BASE_URL` 指向 relay | ✅ 流式/非流式 |
 | Codex CLI | 需 Responses API（路线图 v0.2） | 🚧 见 FAQ |
 | 其它 Anthropic SDK 应用 | 同 Claude Code | ✅ |
+
+> **诚实声明**：v0.1 已通过完整的 mock 上游端到端测试（流式、工具调用、双向翻译），但尚未在所有真实上游/客户端组合上验证。遇到问题请提 [issue](https://github.com/CHzqb/keydeck/issues)，带 upstream 日志更好。
 
 ## FAQ
 

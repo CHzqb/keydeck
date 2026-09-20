@@ -114,7 +114,7 @@ class AnthropicStreamTranslator:
         fn = tc.get("function") or {}
         state = self.tool_blocks.get(idx)
         if state is None:
-            self._close_text()
+            events.extend(self._close_text())
             block = self.next_block_index
             self.next_block_index += 1
             state = {
@@ -142,18 +142,19 @@ class AnthropicStreamTranslator:
             }))
         return events
 
-    def _close_text(self) -> None:
-        # handled by caller via events; here just mark closed
-        self.text_block_open = False
-
-    def _close_blocks(self, final: bool = False) -> List[Tuple[str, dict]]:
-        events: List[Tuple[str, dict]] = []
+    def _close_text(self) -> List[Tuple[str, dict]]:
+        """Emit content_block_stop for the open text block (if any)."""
         if getattr(self, "text_block_open", False):
-            events.append(("content_block_stop", {
+            events = [("content_block_stop", {
                 "type": "content_block_stop",
                 "index": getattr(self, "text_index", 0),
-            }))
+            })]
             self.text_block_open = False
+            return events
+        return []
+
+    def _close_blocks(self, final: bool = False) -> List[Tuple[str, dict]]:
+        events = list(self._close_text())
         for idx in list(self.tool_blocks):
             state = self.tool_blocks.pop(idx)
             if not state.get("args"):
@@ -193,3 +194,73 @@ def parse_openai_sse_line(line: str) -> Optional[Dict[str, Any]]:
         return json.loads(payload)
     except json.JSONDecodeError:
         return None
+
+
+# --------------------------------------------------------------------------
+# Anthropic SSE events -> OpenAI chat.completion.chunk  (reverse direction)
+# --------------------------------------------------------------------------
+
+class OpenAIStreamTranslator:
+    """Consume parsed Anthropic streaming events and emit OpenAI chunks."""
+
+    def __init__(self, model: str):
+        self.model = model
+        self.created = int(time.time())
+        self.id = "chatcmpl-relay-" + uuid.uuid4().hex[:12]
+        self._finish: Optional[str] = None
+
+    def _chunk(self, delta: Dict[str, Any], finish: Optional[str] = None) -> Tuple[str, dict]:
+        return ("chunk", {
+            "id": self.id,
+            "object": "chat.completion.chunk",
+            "created": self.created,
+            "model": self.model,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+        })
+
+    def push(self, event: str, data: Dict[str, Any]) -> List[Tuple[str, dict]]:
+        out: List[Tuple[str, dict]] = []
+        if event == "message_start":
+            out.append(self._chunk({"role": "assistant", "content": ""}))
+        elif event == "content_block_delta":
+            delta = data.get("delta", {})
+            if delta.get("type") == "text_delta":
+                out.append(self._chunk({"content": delta.get("text", "")}))
+        elif event == "message_delta":
+            stop = (data.get("delta") or {}).get("stop_reason")
+            self._finish = {"end_turn": "stop", "max_tokens": "length", "tool_use": "tool_calls"}.get(stop or "", "stop")
+        elif event == "message_stop":
+            out.append(self._chunk({}, finish=self._finish or "stop"))
+            out.append(("done", {"__done__": True}))
+        return out
+
+
+def parse_anthropic_sse_line(line: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """Parse one Anthropic SSE frame: returns (event, data) or None."""
+    stripped = line.strip()
+    if not stripped.startswith("event:") and not stripped.startswith("data:"):
+        return None
+    # callers feed complete frames; this helper handles the data line and
+    # remembers the event name via a module-level pairing convention
+    raise NotImplementedError("use parse_anthropic_frame instead")
+
+
+def parse_anthropic_frame(frame: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+    """Parse one complete Anthropic SSE frame (event + data lines)."""
+    event_name = None
+    data_payload = None
+    for line in frame.splitlines():
+        line = line.strip()
+        if line.startswith("event:"):
+            event_name = line[len("event:"):].strip()
+        elif line.startswith("data:"):
+            data_payload = line[len("data:"):].strip()
+    if data_payload is None:
+        return None
+    try:
+        data = json.loads(data_payload)
+    except json.JSONDecodeError:
+        return None
+    if not event_name:
+        event_name = data.get("type", "")
+    return event_name, data
