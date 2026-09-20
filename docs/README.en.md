@@ -40,6 +40,37 @@ KEYDECK_BASE_URL=http://127.0.0.1:11434/v1 KEYDECK_MODEL=qwen3-coder:30b keydeck
 
 Route any provider with the `provider::model` prefix — in Claude Code just `/model ollama::qwen3:8b`.
 
+## OpenCode
+
+Start the relay in another terminal with `keydeck serve`. In your project, create an `opencode.json` that points an OpenAI-compatible provider at KeyDeck:
+
+```bash
+export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
+export OPENAI_API_KEY=keydeck-local
+```
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "keydeck": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "KeyDeck",
+      "options": {
+        "baseURL": "{env:OPENAI_BASE_URL}",
+        "apiKey": "{env:OPENAI_API_KEY}"
+      },
+      "models": {
+        "ollama::qwen3:8b": { "name": "Qwen3 8B" }
+      }
+    }
+  },
+  "model": "keydeck/ollama::qwen3:8b"
+}
+```
+
+Replace `ollama::qwen3:8b` with an upstream and model configured in `keydeck.toml`. `keydeck-local` is a placeholder credential for the local relay, not an Ollama key.
+
 ## Highlights
 
 - 🔓 Zero-login: point Claude Code at localhost, vendor accounts become irrelevant
