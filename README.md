@@ -99,6 +99,37 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:8787 ANTHROPIC_API_KEY=*** keydeck -m local:
 
 打开 Claude Code，它正在用你的**本地模型**思考，而它自己毫无察觉。🎩
 
+### OpenCode
+
+先在另一个终端启动 relay：`keydeck serve`。然后在项目目录创建 `opencode.json`，使用 KeyDeck 的 OpenAI 兼容接口：
+
+```bash
+export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
+export OPENAI_API_KEY=keydeck-local
+```
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "keydeck": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "KeyDeck",
+      "options": {
+        "baseURL": "{env:OPENAI_BASE_URL}",
+        "apiKey": "{env:OPENAI_API_KEY}"
+      },
+      "models": {
+        "ollama::qwen3:8b": { "name": "Qwen3 8B" }
+      }
+    }
+  },
+  "model": "keydeck/ollama::qwen3:8b"
+}
+```
+
+把 `ollama::qwen3:8b` 换成 `keydeck.toml` 里配置的上游和模型。`keydeck-local` 是本地 relay 使用的占位密钥，不是 Ollama 密钥。
+
 ### 4. 多模型对比
 
 ```bash
