@@ -3,16 +3,19 @@ on:
   push:
     tags: ["v*"]
 jobs:
-  pypi:
+  build:
     runs-on: ubuntu-latest
-    environment: pypi
     permissions:
-      contents: read
-      id-token: write
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install build && python -m build
-      - uses: action…ase@v2
+      - name: Attach sdist/wheel to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+      # PyPI 上传需要在 PyPI 设置 Trusted Publisher 后取消注释：
+      # - uses: pypa/gh-action-pypi-publish@release/v1
