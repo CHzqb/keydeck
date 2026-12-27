@@ -142,11 +142,40 @@ api_key_env = "GATEWAY_KEY"
 | 客户端 | 接入方式 | 状态 |
 |---|---|---|
 | Claude Code | `ANTHROPIC_BASE_URL` 指向 relay | ✅ 流式/工具调用已测；思考块以纯文本呈现 |
-| OpenCode / Aider / 任意 OpenAI SDK | `OPENAI_BASE_URL` 指向 relay | ✅ 流式/非流式 |
+| OpenCode | [配置自定义 provider](#opencode) | 使用 Chat Completions 接口 |
+| Aider / 任意 OpenAI SDK | `OPENAI_BASE_URL` 指向 relay | ✅ 流式/非流式 |
 | Codex CLI | 需 Responses API（路线图 v0.2） | 🚧 见 FAQ |
 | 其它 Anthropic SDK 应用 | 同 Claude Code | ✅ |
 
 > **诚实声明**：v0.1 已通过完整的 mock 上游端到端测试（流式、工具调用、双向翻译），但尚未在所有真实上游/客户端组合上验证。遇到问题请提 [issue](https://github.com/CHzqb/keydeck/issues)，带 upstream 日志更好。
+
+### OpenCode
+
+在另一个终端运行 `keydeck serve`。启动 OpenCode 之前，在当前终端设置中转地址（保留 `/v1`）：
+
+```bash
+export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
+```
+
+在项目的 `opencode.json` 中添加以下 [OpenCode v2 provider 配置](https://opencode.ai/docs/providers/#custom)，然后在同一终端运行 `opencode`：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "keydeck/coder",
+  "providers": {
+    "keydeck": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "{env:OPENAI_BASE_URL}" },
+      "models": {
+        "coder": { "modelID": "local::qwen3:8b" }
+      }
+    }
+  }
+}
+```
+
+将 `local::qwen3:8b` 换成 KeyDeck 的 `/v1/models` 返回的模型 ID。连接本地 KeyDeck 无需在 OpenCode 中填 API 密钥；如上游需要密钥，在 KeyDeck 中配置。
 
 ## FAQ
 
